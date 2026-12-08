@@ -11,6 +11,7 @@
 - Reworked the primary Costing screen into a simple current-price recipe calculator with live markup, editable selling price, per-piece/per-batch profit, and persistent costing snapshots.
 - Added the Ingredient Requirements Calculator with validated order/serving counts, precise recipe scaling, exact ingredient demand, and full-batch preparation quantities.
 - Prevented zero-priced ingredients from appearing as complete costing totals or being saved through the simple calculator, while clearly identifying them for correction.
+- Made detailed costing previews recalculate automatically after edits and explained which missing inputs keep the simple save action disabled.
 - Kept existing costing snapshots and advanced tools intact in a collapsed secondary section; added focused tests for proportional requirements, batch rounding, pricing revenue, and missing-price warnings.
 - Added a product image crop editor with drag positioning, keyboard nudging, zoom, center reset, and a consistent saved 3:2 image frame.
 

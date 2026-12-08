@@ -96,11 +96,12 @@
             <input type="number" min="0" step="0.01" placeholder="Uses suggested price" data-simple-selling-price />
           </label>
           <div class="costing-simple-price-actions">
-            <span>Leave selling price unchanged to use the suggestion.</span>
+            <span>Enter markup for a suggested price, or enter a selling price manually.</span>
             <button class="table-action" type="button" data-simple-use-suggested disabled>Use suggested price</button>
           </div>
         </div>
         <div class="costing-summary costing-simple-summary" aria-live="polite" data-simple-summary></div>
+        <p class="costing-inline-message" role="status" data-simple-save-hint hidden></p>
         <div class="costing-action-row">
           <button class="button button-primary" type="button" data-simple-save disabled>Save costing and selling price</button>
         </div>
@@ -218,6 +219,7 @@
     const simpleUseSuggested = workspace.querySelector('[data-simple-use-suggested]');
     const simpleWarning = workspace.querySelector('[data-simple-warning]');
     const simpleSummary = workspace.querySelector('[data-simple-summary]');
+    const simpleSaveHint = workspace.querySelector('[data-simple-save-hint]');
     const simpleBreakdown = workspace.querySelector('[data-simple-breakdown]');
     const simpleIngredients = workspace.querySelector('[data-simple-ingredients]');
     const simpleSave = workspace.querySelector('[data-simple-save]');
@@ -237,6 +239,8 @@
     let context = null;
     let simplePreviewSequence = 0;
     let requirementsSequence = 0;
+    let costingPreviewSequence = 0;
+    let costingPreviewTimer = null;
     let manualPriceOverride = false;
     let latestSimplePreview = null;
 
@@ -494,6 +498,12 @@
       );
       simpleSave.disabled =
         missingPriceLines.length > 0 || (!hasMarkup && !hasManualPrice);
+      simpleSaveHint.textContent = missingPriceLines.length > 0
+        ? 'Add a purchase price for each ingredient before saving this costing.'
+        : !hasMarkup && !hasManualPrice
+          ? 'Enter a markup or selling price to enable saving.'
+          : '';
+      simpleSaveHint.hidden = !simpleSaveHint.textContent;
       simpleUseSuggested.disabled =
         missingPriceLines.length > 0 || !hasMarkup || !hasManualPrice;
     }
@@ -505,6 +515,7 @@
       simpleUseSuggested.disabled = true;
       simpleWarning.replaceChildren();
       simpleWarning.hidden = true;
+      simpleSaveHint.hidden = true;
       simpleSavedMessage.hidden = true;
       showSimpleMessage('');
       const context = currentSimpleContext();
@@ -837,7 +848,7 @@
       editor.querySelector('[data-costing-back]').addEventListener('click', closeEditor);
       editor.querySelector('[data-costing-history]').addEventListener('click', () => openHistory(context));
       editor.querySelector('[data-costing-add-cost]').addEventListener('click', () => addCostRow());
-      editor.querySelector('[data-costing-recalculate]').addEventListener('click', recalculate);
+      editor.querySelector('[data-costing-recalculate]').addEventListener('click', () => recalculate());
       editor.querySelector('[data-costing-save]').addEventListener('click', saveSnapshot);
       editor.querySelector('[data-pricing-method]').addEventListener('change', updatePricingFields);
       editor.querySelector('[data-costing-product]').addEventListener('change', () => {
@@ -880,10 +891,13 @@
       if (event && event.target && event.target.closest('button')) {
         return;
       }
+      const sequence = ++costingPreviewSequence;
       const save = editor.querySelector('[data-costing-save]');
       if (save) {
         save.disabled = true;
       }
+      clearTimeout(costingPreviewTimer);
+      costingPreviewTimer = setTimeout(() => recalculate(sequence), 250);
     }
 
     function updatePricingFields() {
@@ -965,6 +979,7 @@
       }
       updatePricingFields();
       editor.querySelector('[data-cost-empty]').hidden = costRows.children.length > 0;
+      await recalculate();
     }
 
     async function openEditor(row) {
@@ -978,6 +993,8 @@
     }
 
     function closeEditor() {
+      clearTimeout(costingPreviewTimer);
+      costingPreviewSequence += 1;
       editor.hidden = true;
       catalogPanel.hidden = false;
       context = null;
@@ -1131,7 +1148,8 @@
       }
     }
 
-    async function recalculate() {
+    async function recalculate(sequence = ++costingPreviewSequence) {
+      clearTimeout(costingPreviewTimer);
       showMessage('');
       try {
         const input = buildInput();
@@ -1139,11 +1157,17 @@
           throw new Error('Choose a recipe before calculating its cost.');
         }
         const result = await window.businessManager.previewCosting(input);
+        if (sequence !== costingPreviewSequence) {
+          return;
+        }
         renderResult(result);
         editor.querySelector('[data-costing-save]').disabled = false;
         editor.querySelector('[data-cost-empty]').hidden =
           editor.querySelector('[data-cost-rows]').children.length > 0;
       } catch (error) {
+        if (sequence !== costingPreviewSequence) {
+          return;
+        }
         editor.querySelector('[data-costing-result]').hidden = true;
         editor.querySelector('[data-costing-save]').disabled = true;
         showMessage(error.message || 'Unable to calculate this costing.');
