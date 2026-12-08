@@ -1,5 +1,8 @@
 (() => {
   const imageTypes = new Set(['image/png', 'image/jpeg', 'image/webp']);
+  const maxProductImageBytes = 2 * 1024 * 1024;
+  const cropWidth = 900;
+  const cropHeight = 600;
 
   function createElement(tag, className, text) {
     const element = document.createElement(tag);
@@ -110,8 +113,29 @@
               <textarea name="description" rows="3" maxlength="2000"></textarea>
             </label>
             <div class="product-image-field product-form-wide">
-              <span class="product-field-label">Product image <em>Optional · PNG, JPEG, or WebP, up to 2 MB</em></span>
-              <div id="product-image-preview" class="product-form-image-preview" hidden></div>
+              <span class="product-field-label">Product image <em>Optional · drag and zoom after selecting · PNG, JPEG, or WebP, up to 2 MB</em></span>
+              <div id="product-image-editor" class="product-image-editor" hidden>
+                <div class="product-image-crop-frame">
+                  <canvas
+                    id="product-image-crop-canvas"
+                    width="900"
+                    height="600"
+                    tabindex="0"
+                    role="img"
+                    aria-label="Product image crop preview. Drag to reposition or use arrow keys."
+                  ></canvas>
+                  <span class="product-image-crop-hint">Drag the image to reposition it</span>
+                </div>
+                <div class="product-image-crop-controls">
+                  <label class="product-image-zoom-control">
+                    <span>Zoom <output id="product-image-zoom-value">100%</output></span>
+                    <input name="imageZoom" type="range" min="1" max="3" step="0.05" value="1" />
+                  </label>
+                  <button class="button button-secondary" type="button" data-center-product-image>
+                    Center image
+                  </button>
+                </div>
+              </div>
               <label class="button button-secondary product-image-picker">
                 Choose image
                 <input name="imageFile" type="file" accept="image/png,image/jpeg,image/webp" />
@@ -190,6 +214,11 @@
     const productDialog = container.querySelector('#product-form-dialog');
     const productForm = container.querySelector('#product-form');
     const productFormError = container.querySelector('#product-form-error');
+    const imageEditor = productForm.querySelector('#product-image-editor');
+    const imageCanvas = productForm.querySelector('#product-image-crop-canvas');
+    const imageContext = imageCanvas.getContext('2d');
+    const imageZoomInput = productForm.elements.imageZoom;
+    const imageZoomValue = productForm.querySelector('#product-image-zoom-value');
     const versionDialog = container.querySelector('#product-version-dialog');
     const versionForm = container.querySelector('#product-version-form');
     const versionFormError = container.querySelector('#product-version-error');
@@ -208,6 +237,15 @@
     let pendingImageDataUrl = null;
     let currentProductImageDataUrl = null;
     let imageReadPending = false;
+    let cropImage = null;
+    let cropMimeType = 'image/png';
+    let cropZoom = 1;
+    let cropOffsetX = 0;
+    let cropOffsetY = 0;
+    let cropDirty = false;
+    let cropLoadRequest = 0;
+    let imageSelectionRequest = 0;
+    let cropPointer = null;
     let catalogRequest = 0;
     let detailsRequest = 0;
 
@@ -653,19 +691,169 @@
       return card;
     }
 
-    function updateProductImagePreview(imageDataUrl) {
-      const preview = productForm.querySelector('#product-image-preview');
-      preview.replaceChildren();
-      if (!imageDataUrl) {
-        preview.hidden = true;
+    function imageMimeType(imageDataUrl) {
+      return /^data:(image\/(?:png|jpeg|webp));base64,/.exec(imageDataUrl)?.[1] || 'image/png';
+    }
+
+    function currentImageScale() {
+      return Math.max(
+        cropWidth / cropImage.naturalWidth,
+        cropHeight / cropImage.naturalHeight
+      ) * cropZoom;
+    }
+
+    function clampImageOffset() {
+      if (!cropImage) {
         return;
       }
 
-      const image = createElement('img', '');
-      image.alt = 'Selected product image preview';
-      image.src = imageDataUrl;
-      preview.append(image);
-      preview.hidden = false;
+      const scale = currentImageScale();
+      const maxOffsetX = Math.max(0, (cropImage.naturalWidth * scale - cropWidth) / 2);
+      const maxOffsetY = Math.max(0, (cropImage.naturalHeight * scale - cropHeight) / 2);
+      cropOffsetX = Math.max(-maxOffsetX, Math.min(maxOffsetX, cropOffsetX));
+      cropOffsetY = Math.max(-maxOffsetY, Math.min(maxOffsetY, cropOffsetY));
+    }
+
+    function renderImageCrop() {
+      imageContext.clearRect(0, 0, cropWidth, cropHeight);
+      imageZoomValue.textContent = `${Math.round(cropZoom * 100)}%`;
+      if (!cropImage) {
+        return;
+      }
+
+      clampImageOffset();
+      const scale = currentImageScale();
+      const renderedWidth = cropImage.naturalWidth * scale;
+      const renderedHeight = cropImage.naturalHeight * scale;
+      imageContext.drawImage(
+        cropImage,
+        cropWidth / 2 + cropOffsetX - renderedWidth / 2,
+        cropHeight / 2 + cropOffsetY - renderedHeight / 2,
+        renderedWidth,
+        renderedHeight
+      );
+    }
+
+    function getImageCropSource() {
+      const scale = currentImageScale();
+      const sourceWidth = cropWidth / scale;
+      const sourceHeight = cropHeight / scale;
+      return {
+        x: (cropImage.naturalWidth - sourceWidth) / 2 - cropOffsetX / scale,
+        y: (cropImage.naturalHeight - sourceHeight) / 2 - cropOffsetY / scale,
+        width: sourceWidth,
+        height: sourceHeight
+      };
+    }
+
+    function drawImageCrop(targetCanvas, source) {
+      const context = targetCanvas.getContext('2d');
+      if (!context) {
+        throw new Error('Unable to prepare the cropped product image.');
+      }
+      if (cropMimeType === 'image/jpeg') {
+        context.fillStyle = '#FFF5EF';
+        context.fillRect(0, 0, targetCanvas.width, targetCanvas.height);
+      } else {
+        context.clearRect(0, 0, targetCanvas.width, targetCanvas.height);
+      }
+      context.drawImage(
+        cropImage,
+        source.x,
+        source.y,
+        source.width,
+        source.height,
+        0,
+        0,
+        targetCanvas.width,
+        targetCanvas.height
+      );
+    }
+
+    function blobAsDataUrl(blob) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.addEventListener('load', () => {
+          if (typeof reader.result === 'string') {
+            resolve(reader.result);
+          } else {
+            reject(new Error('Unable to prepare the cropped product image.'));
+          }
+        });
+        reader.addEventListener('error', () => {
+          reject(new Error('Unable to prepare the cropped product image.'));
+        });
+        reader.readAsDataURL(blob);
+      });
+    }
+
+    async function createCroppedImageDataUrl() {
+      if (!cropImage) {
+        throw new Error('Choose an image and wait for its preview before saving.');
+      }
+
+      const source = getImageCropSource();
+      for (const width of [cropWidth, 720, 576, 460, 360]) {
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = Math.round(width * cropHeight / cropWidth);
+        drawImageCrop(canvas, source);
+        const blob = await new Promise((resolve) => {
+          canvas.toBlob(
+            resolve,
+            cropMimeType,
+            cropMimeType === 'image/png' ? undefined : 0.92
+          );
+        });
+        if (!blob) {
+          throw new Error('Unable to prepare the cropped product image.');
+        }
+        if (blob.size <= maxProductImageBytes) {
+          return blobAsDataUrl(blob);
+        }
+      }
+
+      throw new Error('The adjusted image is still larger than 2 MB. Choose a smaller image.');
+    }
+
+    function updateProductImagePreview(imageDataUrl) {
+      const request = ++cropLoadRequest;
+      cropImage = null;
+      cropPointer = null;
+      cropZoom = 1;
+      cropOffsetX = 0;
+      cropOffsetY = 0;
+      imageZoomInput.value = '1';
+      imageZoomValue.textContent = '100%';
+      imageContext.clearRect(0, 0, cropWidth, cropHeight);
+
+      if (!imageDataUrl) {
+        imageEditor.hidden = true;
+        return Promise.resolve();
+      }
+
+      imageEditor.hidden = false;
+      const image = new Image();
+      return new Promise((resolve, reject) => {
+        image.addEventListener('load', () => {
+          if (request !== cropLoadRequest) {
+            resolve();
+            return;
+          }
+          cropImage = image;
+          renderImageCrop();
+          resolve();
+        }, { once: true });
+        image.addEventListener('error', () => {
+          if (request !== cropLoadRequest) {
+            resolve();
+            return;
+          }
+          imageEditor.hidden = true;
+          reject(new Error('Unable to open the selected image for adjustment.'));
+        }, { once: true });
+        image.src = imageDataUrl;
+      });
     }
 
     async function openProductForm(product = null) {
@@ -674,6 +862,8 @@
       pendingImageDataUrl = null;
       currentProductImageDataUrl = null;
       imageReadPending = false;
+      cropDirty = false;
+      imageSelectionRequest += 1;
       productForm.elements.id.value = product ? String(product.id) : '';
       productForm.querySelector('#product-form-title').textContent = product
         ? 'Edit product'
@@ -695,7 +885,8 @@
             const imageDataUrl = await window.businessManager.getProductImage(product.id);
             if (productDialog.open && imageDataUrl) {
               currentProductImageDataUrl = imageDataUrl;
-              updateProductImagePreview(imageDataUrl);
+              cropMimeType = imageMimeType(imageDataUrl);
+              await updateProductImagePreview(imageDataUrl);
             }
           } catch (error) {
             showProductFormError(`Unable to load the current product image: ${error.message}`);
@@ -885,6 +1076,9 @@
       submit.disabled = true;
       submit.textContent = 'Saving…';
       try {
+        if (cropDirty) {
+          payload.imageDataUrl = await createCroppedImageDataUrl();
+        }
         const saved = await window.businessManager.saveProduct(payload);
         productDialog.close();
         if (currentProduct) {
@@ -956,25 +1150,50 @@
         showProductFormError('Choose a PNG, JPEG, or WebP product image.');
         return;
       }
-      if (file.size > 2 * 1024 * 1024) {
+      if (file.size > maxProductImageBytes) {
         event.target.value = '';
         showProductFormError('Product image must be 2 MB or smaller.');
         return;
       }
 
+      const request = ++imageSelectionRequest;
+      pendingImageDataUrl = null;
+      cropDirty = false;
       imageReadPending = true;
+      cropMimeType = file.type;
       productForm.elements.removeImage.checked = false;
       const reader = new FileReader();
       reader.addEventListener('load', () => {
-        imageReadPending = false;
+        if (request !== imageSelectionRequest) {
+          return;
+        }
         if (typeof reader.result !== 'string') {
+          imageReadPending = false;
           showProductFormError('Unable to read the selected product image.');
           return;
         }
+
         pendingImageDataUrl = reader.result;
-        updateProductImagePreview(reader.result);
+        cropDirty = true;
+        updateProductImagePreview(reader.result).then(() => {
+          if (request === imageSelectionRequest) {
+            imageReadPending = false;
+          }
+        }).catch((error) => {
+          if (request !== imageSelectionRequest) {
+            return;
+          }
+          pendingImageDataUrl = null;
+          cropDirty = false;
+          imageReadPending = false;
+          showProductFormError(error.message);
+          updateProductImagePreview(currentProductImageDataUrl || '');
+        });
       });
       reader.addEventListener('error', () => {
+        if (request !== imageSelectionRequest) {
+          return;
+        }
         imageReadPending = false;
         showProductFormError('Unable to read the selected product image.');
       });
@@ -1021,12 +1240,90 @@
     productForm.elements.imageFile.addEventListener('change', handleImageSelection);
     productForm.elements.removeImage.addEventListener('change', (event) => {
       if (event.target.checked) {
+        imageSelectionRequest += 1;
+        imageReadPending = false;
         pendingImageDataUrl = null;
+        cropDirty = false;
         productForm.elements.imageFile.value = '';
         updateProductImagePreview('');
       } else {
-        updateProductImagePreview(pendingImageDataUrl || currentProductImageDataUrl);
+        const imageDataUrl = pendingImageDataUrl || currentProductImageDataUrl;
+        if (imageDataUrl) {
+          cropMimeType = imageMimeType(imageDataUrl);
+        }
+        updateProductImagePreview(imageDataUrl || '').catch((error) => {
+          showProductFormError(error.message);
+        });
       }
+    });
+    imageZoomInput.addEventListener('input', () => {
+      if (!cropImage) {
+        return;
+      }
+      cropZoom = Number(imageZoomInput.value);
+      cropDirty = true;
+      renderImageCrop();
+    });
+    productForm.querySelector('[data-center-product-image]').addEventListener('click', () => {
+      if (!cropImage) {
+        return;
+      }
+      cropZoom = 1;
+      cropOffsetX = 0;
+      cropOffsetY = 0;
+      cropDirty = true;
+      imageZoomInput.value = '1';
+      renderImageCrop();
+    });
+    imageCanvas.addEventListener('pointerdown', (event) => {
+      if (!cropImage) {
+        return;
+      }
+      cropPointer = { x: event.clientX, y: event.clientY };
+      imageCanvas.setPointerCapture(event.pointerId);
+      imageCanvas.classList.add('is-dragging');
+      event.preventDefault();
+    });
+    imageCanvas.addEventListener('pointermove', (event) => {
+      if (!cropPointer || !cropImage) {
+        return;
+      }
+      const bounds = imageCanvas.getBoundingClientRect();
+      cropOffsetX += (event.clientX - cropPointer.x) * cropWidth / bounds.width;
+      cropOffsetY += (event.clientY - cropPointer.y) * cropHeight / bounds.height;
+      cropPointer = { x: event.clientX, y: event.clientY };
+      cropDirty = true;
+      renderImageCrop();
+    });
+    const finishImageDrag = (event) => {
+      cropPointer = null;
+      imageCanvas.classList.remove('is-dragging');
+      if (imageCanvas.hasPointerCapture(event.pointerId)) {
+        imageCanvas.releasePointerCapture(event.pointerId);
+      }
+    };
+    imageCanvas.addEventListener('pointerup', finishImageDrag);
+    imageCanvas.addEventListener('pointercancel', finishImageDrag);
+    imageCanvas.addEventListener('keydown', (event) => {
+      if (!cropImage) {
+        return;
+      }
+      const step = event.shiftKey ? 40 : 12;
+      const offsets = {
+        ArrowLeft: [-step, 0],
+        ArrowRight: [step, 0],
+        ArrowUp: [0, -step],
+        ArrowDown: [0, step]
+      };
+      const offset = offsets[event.key];
+      if (!offset) {
+        return;
+      }
+      event.preventDefault();
+      cropOffsetX += offset[0];
+      cropOffsetY += offset[1];
+      cropDirty = true;
+      renderImageCrop();
     });
     container.querySelectorAll('[data-close-product-form]').forEach((button) => {
       button.addEventListener('click', () => productDialog.close());

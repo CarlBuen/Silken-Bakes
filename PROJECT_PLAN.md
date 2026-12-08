@@ -28,6 +28,7 @@ Silken Bakes Business Manager is a private, offline-capable application for mana
 - Products and versions use stable database identifiers and are archived rather than deleted.
 - Product categories can be created, renamed, described, archived, restored, and assigned to products.
 - Optional product images are validated PNG, JPEG, or WebP files up to 2 MB and stored in the local SQLite database.
+- Product image uploads include a 3:2 crop editor with drag-to-position, keyboard nudging, zoom, and reset-to-center controls. The adjusted crop is saved with the product and can be reopened for editing.
 - Product versions contain descriptive size, servings, and packaging fields and retain stable IDs for recipe assignment.
 - Recipes can be associated with a product or one of its versions, with fixed-precision yield and ingredient quantities, preparation notes, and archive/restore.
 - Recipe ingredient references use Phase 2 ingredient IDs and permit only compatible weight, volume, or count units.

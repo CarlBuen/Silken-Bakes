@@ -468,7 +468,8 @@
 
 .product-image-frame {
   display: grid;
-  min-height: 160px;
+  aspect-ratio: 3 / 2;
+  min-height: 0;
   place-items: center;
   overflow: hidden;
   background: var(--color-petal-pink);
@@ -478,14 +479,15 @@
   display: block;
   width: 100%;
   height: 100%;
-  min-height: inherit;
+  min-height: 0;
   object-fit: cover;
 }
 
 .product-image-placeholder {
   display: grid;
   width: 100%;
-  min-height: 160px;
+  height: 100%;
+  min-height: 0;
   place-items: center;
   color: var(--color-deep-berry);
   background: var(--color-petal-pink);
@@ -686,12 +688,13 @@
 }
 
 .product-detail-image {
-  min-height: 190px;
+  aspect-ratio: 3 / 2;
+  min-height: 0;
   border-radius: var(--radius-sm);
 }
 
 .product-detail-image .product-image-placeholder {
-  min-height: 190px;
+  min-height: 0;
   border-radius: var(--radius-sm);
 }
 
@@ -891,21 +894,80 @@
   opacity: 0;
 }
 
-.product-form-image-preview {
+.product-image-editor {
   display: grid;
-  width: 110px;
-  height: 82px;
+  width: min(100%, 520px);
+  gap: 10px;
+}
+
+.product-image-crop-frame {
+  position: relative;
   overflow: hidden;
-  place-items: center;
+  aspect-ratio: 3 / 2;
   border: 1px solid var(--color-line);
   border-radius: var(--radius-sm);
   background: var(--color-petal-pink);
 }
 
-.product-form-image-preview img {
+.product-image-crop-frame canvas {
+  display: block;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  cursor: grab;
+  touch-action: none;
+}
+
+.product-image-crop-frame canvas.is-dragging {
+  cursor: grabbing;
+}
+
+.product-image-crop-frame canvas:focus-visible {
+  outline: 3px solid var(--color-cherry-red);
+  outline-offset: -3px;
+}
+
+.product-image-crop-hint {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  border-radius: 999px;
+  color: var(--color-deep-berry);
+  background: rgb(255 245 239 / 90%);
+  padding: 5px 8px;
+  font-size: 10px;
+  pointer-events: none;
+}
+
+.product-image-crop-controls {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.product-image-zoom-control {
+  display: grid;
+  flex: 1;
+  gap: 6px;
+  color: var(--color-deep-berry);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.product-image-zoom-control span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.product-image-zoom-control output {
+  color: var(--color-ink-muted);
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.product-image-zoom-control input {
+  width: 100%;
+  accent-color: var(--color-deep-berry);
 }
 
 .product-remove-image {

@@ -12,6 +12,7 @@
 - Added the Ingredient Requirements Calculator with validated order/serving counts, precise recipe scaling, exact ingredient demand, and full-batch preparation quantities.
 - Prevented zero-priced ingredients from appearing as complete costing totals or being saved through the simple calculator, while clearly identifying them for correction.
 - Kept existing costing snapshots and advanced tools intact in a collapsed secondary section; added focused tests for proportional requirements, batch rounding, pricing revenue, and missing-price warnings.
+- Added a product image crop editor with drag positioning, keyboard nudging, zoom, center reset, and a consistent saved 3:2 image frame.
 
 ## 0.1.0 - 2026-12-06
 
