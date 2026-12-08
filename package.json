@@ -1,0 +1,22 @@
+{
+  "name": "silken-bakes-business-manager",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Private, offline-capable business manager for Silken Bakes.",
+  "main": "electron/main.js",
+  "scripts": {
+    "start": "electron .",
+    "build:pwa": "node scripts/build-pwa.js",
+    "start:pwa": "npm run build:pwa && node scripts/serve-pwa.js",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "electron": "^45.6.1",
+    "esbuild": "^0.28.2"
+  },
+  "dependencies": {
+    "buffer": "^6.0.3",
+    "crypto-js": "^4.2.0",
+    "sql.js": "^1.17.0"
+  }
+}
