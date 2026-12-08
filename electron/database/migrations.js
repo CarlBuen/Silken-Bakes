@@ -125,6 +125,59 @@ function createSyncTriggersSql(tables = syncableTables) {
   `).join('\n');
 }
 
+const inventoryMigrationSql = `
+  CREATE TABLE inventory_transactions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ingredient_id INTEGER NOT NULL REFERENCES ingredients(id) ON DELETE RESTRICT,
+    type TEXT NOT NULL CHECK (type IN ('stock_in', 'stock_out', 'adjustment', 'waste', 'recipe_usage')),
+    quantity_micros INTEGER NOT NULL CHECK (quantity_micros != 0),
+    unit TEXT NOT NULL CHECK (unit IN ('g', 'kg', 'ml', 'L', 'piece', 'dozen')),
+    reference_type TEXT NOT NULL DEFAULT '' CHECK (length(reference_type) <= 40),
+    reference_id INTEGER NOT NULL DEFAULT 0 CHECK (reference_id >= 0),
+    notes TEXT NOT NULL DEFAULT '' CHECK (length(notes) <= 2000),
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE INDEX idx_inventory_transactions_ingredient
+    ON inventory_transactions(ingredient_id, created_at DESC, id DESC);
+  CREATE INDEX idx_inventory_transactions_type
+    ON inventory_transactions(type, created_at DESC);
+`;
+
+const expensesMigrationSql = `
+  CREATE TABLE expense_categories (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE COLLATE NOCASE
+      CHECK (length(trim(name)) BETWEEN 1 AND 80),
+    description TEXT NOT NULL DEFAULT ''
+      CHECK (length(description) <= 500),
+    archived INTEGER NOT NULL DEFAULT 0 CHECK (archived IN (0, 1)),
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE INDEX idx_expense_categories_archived
+    ON expense_categories(archived, name COLLATE NOCASE);
+
+  CREATE TABLE expenses (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    category_id INTEGER NOT NULL REFERENCES expense_categories(id) ON DELETE RESTRICT,
+    name TEXT NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 120),
+    amount_cents INTEGER NOT NULL CHECK (amount_cents >= 0),
+    expense_date TEXT NOT NULL CHECK (
+      expense_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
+    ),
+    notes TEXT NOT NULL DEFAULT '' CHECK (length(notes) <= 2000),
+    archived INTEGER NOT NULL DEFAULT 0 CHECK (archived IN (0, 1)),
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE INDEX idx_expenses_category
+    ON expenses(category_id, expense_date DESC, id DESC);
+  CREATE INDEX idx_expenses_date
+    ON expenses(expense_date DESC, id DESC);
+  CREATE INDEX idx_expenses_archived
+    ON expenses(archived, expense_date DESC);
+`;
+
 const migrations = [
   {
     version: 2,
@@ -596,6 +649,53 @@ const migrations = [
 
       ${createSyncIdentityMigrationSql(orderSyncableTables)}
       ${createSyncTriggersSql(orderSyncableTables)}
+    `
+  },
+  {
+    version: 8,
+    sql: inventoryMigrationSql
+  },
+  {
+    version: 9,
+    sql: expensesMigrationSql
+  },
+  {
+    version: 10,
+    sql: `
+      CREATE VIEW IF NOT EXISTS inventory_stock_levels AS
+      SELECT
+        i.id AS ingredient_id,
+        i.name AS ingredient_name,
+        i.category,
+        i.purchase_unit AS purchase_unit,
+        i.purchase_quantity_micros AS purchase_quantity_micros,
+        i.purchase_price_cents AS purchase_price_cents,
+        COALESCE(SUM(
+          CASE it.type
+            WHEN 'stock_in' THEN it.quantity_micros
+            WHEN 'adjustment' THEN it.quantity_micros
+            ELSE -it.quantity_micros
+          END
+        ), 0) AS current_stock_micros,
+        COALESCE(SUM(
+          CASE it.type
+            WHEN 'stock_in' THEN it.quantity_micros
+            ELSE 0
+          END
+        ), 0) AS total_stock_in_micros,
+        COALESCE(SUM(
+          CASE it.type
+            WHEN 'stock_out' THEN it.quantity_micros
+            WHEN 'waste' THEN it.quantity_micros
+            WHEN 'recipe_usage' THEN it.quantity_micros
+            ELSE 0
+          END
+        ), 0) AS total_stock_out_micros
+      FROM ingredients i
+      LEFT JOIN inventory_transactions it ON it.ingredient_id = i.id
+      WHERE i.archived = 0
+      GROUP BY i.id
+    ;
     `
   }
 ];

@@ -41,6 +41,20 @@
     }).format(date);
   }
 
+  function formatMoney(cents) {
+    if (cents === null || cents === undefined) {
+      return '—';
+    }
+    const value = BigInt(cents);
+    const absolute = value < 0n ? -value : value;
+    const whole = absolute / 100n;
+    const fraction = (absolute % 100n).toString().padStart(2, '0');
+    const formattedWhole = new Intl.NumberFormat('en-PH', {
+      maximumFractionDigits: 0
+    }).format(whole);
+    return `${value < 0n ? '−' : ''}₱${formattedWhole}.${fraction}`;
+  }
+
   function createStatus(status) {
     return createElement(
       'span',
@@ -550,12 +564,15 @@
       catalogRequest += 1;
       showMessage('');
       try {
-        const product = await window.businessManager.getProductDetails(id);
+        const [product, costingData] = await Promise.all([
+          window.businessManager.getProductDetails(id),
+          window.businessManager.getCostingOverview()
+        ]);
         if (!workspace.isConnected || requestNumber !== detailsRequest) {
           return null;
         }
         currentProduct = product;
-        renderDetails(product);
+        renderDetails(product, costingData.rows);
         return product;
       } catch (error) {
         if (workspace.isConnected && requestNumber === detailsRequest) {
@@ -565,7 +582,7 @@
       }
     }
 
-    function renderDetails(product) {
+    function renderDetails(product, pricingRows = []) {
       content.innerHTML = '';
       const heading = createElement('section', 'product-detail-heading');
       const back = createElement('button', 'button button-secondary product-back-button', 'Back to products');
@@ -615,6 +632,54 @@
       information.append(copy);
       content.append(information);
       loadProductImages();
+
+      // Pricing section: show cost/selling price per version and whole product
+      const productPricing = pricingRows.filter((row) => row.productId === product.id);
+      const wholeProductPricing = productPricing.filter((row) => row.variantId === null);
+      const versionPricing = productPricing.filter((row) => row.variantId !== null);
+
+      const pricingSection = createElement('section', 'product-pricing-section');
+      const pricingHeading = createElement('div', 'product-pricing-heading');
+      pricingHeading.append(
+        createElement('p', 'eyebrow', 'PRICING & COST'),
+        createElement('h2', '', 'Saved costing prices')
+      );
+      pricingSection.append(pricingHeading);
+
+      const pricingList = createElement('div', 'product-pricing-list');
+
+      function createPricingCard(label, costing, isVersion = false) {
+        const card = createElement('article', 'product-pricing-card');
+        const labelEl = createElement('span', 'product-pricing-label', label);
+        const values = createElement('div', 'product-pricing-values');
+        if (costing) {
+          values.append(
+            createElement('span', 'product-pricing-cost', `Cost per unit: ${formatMoney(costing.costPerUnitCents)}`),
+            createElement('span', 'product-pricing-selling', `Selling price: ${formatMoney(costing.sellingPriceCents)}`)
+          );
+        } else {
+          values.append(createElement('span', 'product-pricing-none', 'No costing saved yet'));
+        }
+        card.append(labelEl, values);
+        return card;
+      }
+
+      if (wholeProductPricing.length > 0) {
+        wholeProductPricing.forEach((row) => {
+          pricingList.append(createPricingCard('Whole product · ' + (row.recipeName || 'Recipe'), row.latestCosting));
+        });
+      } else {
+        pricingList.append(createPricingCard('Whole product', null));
+      }
+
+      if (versionPricing.length > 0) {
+        versionPricing.forEach((row) => {
+          pricingList.append(createPricingCard(row.variantName || 'Version', row.latestCosting, true));
+        });
+      }
+
+      pricingSection.append(pricingList);
+      content.append(pricingSection);
 
       const versionSection = createElement('section', 'product-versions-section');
       const versionHeading = createElement('div', 'product-versions-heading');
@@ -752,7 +817,7 @@
         throw new Error('Unable to prepare the cropped product image.');
       }
       if (cropMimeType === 'image/jpeg') {
-        context.fillStyle = '#FFF5EF';
+        context.fillStyle = '#FFFFEF';
         context.fillRect(0, 0, targetCanvas.width, targetCanvas.height);
       } else {
         context.clearRect(0, 0, targetCanvas.width, targetCanvas.height);

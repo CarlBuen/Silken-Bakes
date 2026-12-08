@@ -7,6 +7,9 @@ const { createProductService } = require('./products/service');
 const { createRecipeService } = require('./recipes/service');
 const { createCostingService } = require('./costing/service');
 const { createOrderService } = require('./orders/service');
+const { createInventoryService } = require('./inventory/service');
+const { createExpensesService } = require('./expenses/service');
+const { createReportsService } = require('./reports/service');
 const { createSyncService } = require('./sync/service');
 const { createTokenStore } = require('./sync/token-store');
 
