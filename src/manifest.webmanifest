@@ -1,0 +1,19 @@
+{
+  "id": "./",
+  "name": "Silken Bakes Business Manager",
+  "short_name": "Silken Bakes",
+  "description": "A private, offline-capable business manager for Silken Bakes.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#FFF5EF",
+  "theme_color": "#612B46",
+  "icons": [
+    {
+      "src": "./assets/app-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
