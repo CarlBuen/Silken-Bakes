@@ -212,7 +212,6 @@
         quantity.type = 'number';
         quantity.min = '0.000001';
         quantity.step = '0.000001';
-        quantity.required = true;
         quantity.value = line.quantity;
         quantity.dataset.lineQuantity = String(line.ingredientId);
         quantity.setAttribute('aria-label', `${line.ingredientName} quantity`);
@@ -528,20 +527,45 @@
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
       showError('');
-      if (!form.reportValidity() || lines.length === 0) {
-        if (lines.length === 0) {
-          showError('Add at least one ingredient to the recipe.');
+      if (lines.length === 0) {
+        showError('Add at least one ingredient to the recipe.');
+        return;
+      }
+      for (const line of lines) {
+        const qty = String(line.quantity || '').trim();
+        if (!/^\d+(\.\d{1,6})?$/.test(qty) || Number(qty) <= 0) {
+          showError(`Invalid quantity for ${line.ingredientName}. Use a positive number.`);
+          return;
         }
+      }
+      const productId = Number(form.elements.productId.value);
+      if (!productId || productId <= 0) {
+        showError('Please select a product.');
+        return;
+      }
+      const name = String(form.elements.name.value || '').trim();
+      if (!name) {
+        showError('Recipe name is required.');
+        return;
+      }
+      const yieldQty = String(form.elements.yieldQuantity.value || '').trim();
+      if (!/^d+(.d{1,6})?$/.test(yieldQty) || Number(yieldQty) <= 0) {
+        showError('Expected batch yield must be a positive number.');
+        return;
+      }
+      const yieldUnit = String(form.elements.yieldUnit.value || '').trim();
+      if (!yieldUnit) {
+        showError('Yield unit is required.');
         return;
       }
       const payload = {
         id: form.elements.id.value ? Number(form.elements.id.value) : undefined,
-        productId: Number(form.elements.productId.value),
+        productId: productId,
         variantId: form.elements.variantId.value ? Number(form.elements.variantId.value) : null,
-        name: form.elements.name.value,
+        name: name,
         description: form.elements.description.value,
-        yieldQuantity: form.elements.yieldQuantity.value,
-        yieldUnit: form.elements.yieldUnit.value,
+        yieldQuantity: yieldQty,
+        yieldUnit: yieldUnit,
         preparationNotes: form.elements.preparationNotes.value,
         ingredients: lines.map((line) => ({
           ingredientId: line.ingredientId,

@@ -9,7 +9,11 @@ const rendererOutput = path.join(output, 'renderer', 'browser-runtime.js');
 const wasmSource = path.join(root, 'node_modules', 'sql.js', 'dist', 'sql-wasm-browser.wasm');
 const wasmOutput = path.join(output, 'pwa', 'sql-wasm-browser.wasm');
 
-fs.rmSync(output, { recursive: true, force: true });
+try {
+  fs.rmSync(output, { recursive: true, force: true });
+} catch (error) {
+  console.warn('Could not remove existing dist folder (may be locked by another process). Proceeding with overwrite:', error.message);
+}
 const browserOnlyFiles = new Set([
   'browser-entry.js',
   'browser-database.js',

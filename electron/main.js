@@ -56,6 +56,17 @@ async function startApplication() {
   const recipes = createRecipeService(database);
   const costing = createCostingService(database, { ingredients, products, recipes });
   const orders = createOrderService(database, { recipes, costing });
+  const inventory = createInventoryService(database);
+  const expenses = createExpensesService(database);
+  const reports = createReportsService(database, {
+    ingredients,
+    products,
+    recipes,
+    costing,
+    orders,
+    expenses,
+    inventory
+  });
   sync = createSyncService({
     database,
     tokenStore: createTokenStore({
@@ -72,6 +83,9 @@ async function startApplication() {
     recipes,
     costing,
     orders,
+    inventory,
+    expenses,
+    reports,
     sync
   });
 

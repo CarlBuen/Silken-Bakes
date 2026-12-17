@@ -1,4 +1,7 @@
-(() => {
+﻿(() => {
+  'use strict';
+
+  const ui = window.silkenUI;
   const currencyFormatter = new Intl.NumberFormat('en-PH', {
     style: 'currency',
     currency: 'PHP',
@@ -23,48 +26,7 @@
   });
 
   function formatScaledInteger(value, scale, decimalPlaces) {
-    const scaledValue = BigInt(value);
-    const divisor = BigInt(scale);
-    const whole = scaledValue / divisor;
-    const fraction = String(scaledValue % divisor).padStart(decimalPlaces, '0').replace(/0+$/, '');
-    return fraction ? `${whole}.${fraction}` : String(whole);
-  }
-
-  function formatDate(value) {
-    if (!value) {
-      return '—';
-    }
-
-    const date = new Date(`${value.replace(' ', 'T')}Z`);
-    if (Number.isNaN(date.getTime())) {
-      return value;
-    }
-
-    return new Intl.DateTimeFormat('en-PH', {
-      dateStyle: 'medium',
-      timeStyle: 'short'
-    }).format(date);
-  }
-
-  function createElement(tag, className, text) {
-    const element = document.createElement(tag);
-    if (className) {
-      element.className = className;
-    }
-    if (text !== undefined) {
-      element.textContent = text;
-    }
-    return element;
-  }
-
-  function createIcon(name) {
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-    svg.classList.add('icon');
-    svg.setAttribute('aria-hidden', 'true');
-    use.setAttribute('href', `#icon-${name}`);
-    svg.append(use);
-    return svg;
+    return ui.formatScaledInteger(value, scale, decimalPlaces);
   }
 
   function mount(container) {
@@ -233,7 +195,6 @@
         </div>
       </dialog>
     `;
-
     const formDialog = container.querySelector('#ingredient-form-dialog');
     const historyDialog = container.querySelector('#ingredient-history-dialog');
     const form = container.querySelector('#ingredient-form');
@@ -255,8 +216,7 @@
     let reloadRequest = 0;
 
     function showMessage(text) {
-      message.textContent = text;
-      message.hidden = !text;
+      ui.showMessage(message, text);
     }
 
     function updateSummary(summary) {
@@ -290,17 +250,6 @@
       });
     }
 
-    function createActionButton(action, label, icon, id) {
-      const button = createElement('button', 'table-action');
-      button.type = 'button';
-      button.dataset.action = action;
-      button.dataset.id = String(id);
-      button.title = label;
-      button.setAttribute('aria-label', `${label} ingredient`);
-      button.append(createIcon(icon));
-      return button;
-    }
-
     function renderIngredients() {
       tableBody.replaceChildren();
       emptyState.hidden = ingredients.length > 0;
@@ -314,37 +263,32 @@
 
       ingredients.forEach((ingredient) => {
         const row = document.createElement('tr');
-        const name = createElement('td', 'ingredient-name-cell', ingredient.name);
-        const category = createElement('td', '', ingredient.category);
-        const purchaseSize = createElement(
+        const name = ui.createElement('td', 'ingredient-name-cell', ingredient.name);
+        const category = ui.createElement('td', '', ingredient.category);
+        const purchaseSize = ui.createElement(
           'td',
           'numeric-cell',
           `${quantityFormatter.format(ingredient.purchaseQuantityMicros / 1_000_000)} ${unitLabels[ingredient.purchaseUnit]}`
         );
-        const purchasePrice = createElement(
+        const purchasePrice = ui.createElement(
           'td',
           'numeric-cell',
           currencyFormatter.format(ingredient.purchasePriceCents / 100)
         );
-        const unitCost = createElement(
+        const unitCost = ui.createElement(
           'td',
           'numeric-cell unit-cost-cell',
           `${unitCostFormatter.format(ingredient.unitCostScaled / 10_000)} / ${baseUnitLabels[ingredient.purchaseUnit]}`
         );
-        const supplier = createElement('td', 'supplier-cell', ingredient.supplier || '—');
-        const statusCell = createElement('td');
-        const status = createElement(
-          'span',
-          `status-pill ${ingredient.status === 'active' ? 'status-pill-active' : 'status-pill-archived'}`,
-          ingredient.status === 'active' ? 'Active' : 'Archived'
-        );
-        statusCell.append(status);
+        const supplier = ui.createElement('td', 'supplier-cell', ingredient.supplier || '—');
+        const statusCell = document.createElement('td');
+        statusCell.append(ui.createStatusPill(ingredient.status));
 
-        const actions = createElement('td', 'table-actions');
+        const actions = ui.createElement('td', 'table-actions');
         actions.append(
-          createActionButton('history', 'View price history', 'history', ingredient.id),
-          createActionButton('edit', 'Edit', 'edit', ingredient.id),
-          createActionButton(
+          ui.createActionButton('history', 'View price history', 'history', ingredient.id),
+          ui.createActionButton('edit', 'Edit', 'edit', ingredient.id),
+          ui.createActionButton(
             ingredient.status === 'active' ? 'archive' : 'restore',
             ingredient.status === 'active' ? 'Archive' : 'Restore',
             ingredient.status === 'active' ? 'archive' : 'restore',
@@ -385,8 +329,7 @@
     }
 
     function setFormError(text) {
-      formError.textContent = text;
-      formError.hidden = !text;
+      ui.setFormError(formError, text);
     }
 
     async function updateCostPreview() {
@@ -436,7 +379,7 @@
       form.elements.id.value = ingredient ? String(ingredient.id) : '';
 
       if (ingredient) {
-        formMeta.textContent = `Added ${formatDate(ingredient.createdAt)} · Last updated ${formatDate(ingredient.updatedAt)}`;
+        formMeta.textContent = `Added ${ui.formatDate(ingredient.createdAt)} · Last updated ${ui.formatDate(ingredient.updatedAt)}`;
         formMeta.hidden = false;
         form.elements.name.value = ingredient.name;
         form.elements.category.value = ingredient.category;
@@ -458,7 +401,7 @@
         formMeta.hidden = true;
       }
 
-      formDialog.showModal();
+      ui.openDialog(formDialog);
       form.elements.name.focus();
       updateCostPreview();
     }
@@ -471,56 +414,56 @@
         const current = container.querySelector('#ingredient-history-current');
         current.replaceChildren();
 
-        const currentCard = createElement('section', 'history-current-card');
+        const currentCard = ui.createElement('section', 'history-current-card');
         currentCard.append(
-          createElement('span', 'summary-label', 'CURRENT PURCHASE'),
-          createElement(
+          ui.createElement('span', 'summary-label', 'CURRENT PURCHASE'),
+          ui.createElement(
             'strong',
             'history-current-size',
             `${quantityFormatter.format(result.current.purchaseQuantityMicros / 1_000_000)} ${unitLabels[result.current.purchaseUnit]}`
           ),
-          createElement(
+          ui.createElement(
             'span',
             '',
             `${currencyFormatter.format(result.current.purchasePriceCents / 100)} · ${unitCostFormatter.format(result.current.unitCostScaled / 10_000)} / ${baseUnitLabels[result.current.purchaseUnit]}`
           ),
-          createElement('span', 'history-date', `Recorded ${formatDate(result.current.purchaseUpdatedAt)}`)
+          ui.createElement('span', 'history-date', `Recorded ${ui.formatDate(result.current.purchaseUpdatedAt)}`)
         );
         current.append(currentCard);
 
         const historyList = container.querySelector('#ingredient-history-list');
         historyList.replaceChildren();
         if (result.history.length === 0) {
-          historyList.append(createElement(
+          historyList.append(ui.createElement(
             'p',
             'history-empty-state',
             'No previous purchase changes have been recorded.'
           ));
         } else {
-          const title = createElement('h3', 'history-section-title', 'Previous purchase details');
-          const table = createElement('table', 'history-table');
+          const title = ui.createElement('h3', 'history-section-title', 'Previous purchase details');
+          const table = ui.createElement('table', 'history-table');
           const head = document.createElement('thead');
           const headerRow = document.createElement('tr');
           ['Package size', 'Purchase price', 'Unit cost', 'Replaced on'].forEach((label) => {
-            headerRow.append(createElement('th', '', label));
+            headerRow.append(ui.createElement('th', '', label));
           });
           head.append(headerRow);
           const body = document.createElement('tbody');
           result.history.forEach((record) => {
             const row = document.createElement('tr');
             row.append(
-              createElement(
+              ui.createElement(
                 'td',
                 '',
                 `${quantityFormatter.format(record.purchaseQuantityMicros / 1_000_000)} ${unitLabels[record.purchaseUnit]}`
               ),
-              createElement('td', '', currencyFormatter.format(record.purchasePriceCents / 100)),
-              createElement(
+              ui.createElement('td', '', currencyFormatter.format(record.purchasePriceCents / 100)),
+              ui.createElement(
                 'td',
                 '',
                 `${unitCostFormatter.format(record.unitCostScaled / 10_000)} / ${baseUnitLabels[record.purchaseUnit]}`
               ),
-              createElement('td', '', formatDate(record.changedAt))
+              ui.createElement('td', '', ui.formatDate(record.changedAt))
             );
             body.append(row);
           });
@@ -528,7 +471,7 @@
           historyList.append(title, table);
         }
 
-        historyDialog.showModal();
+        ui.openDialog(historyDialog);
       } catch (error) {
         showMessage(`Unable to load purchase history: ${error.message}`);
       }
@@ -571,10 +514,10 @@
 
     container.querySelector('[data-action="add"]').addEventListener('click', () => openForm(null));
     container.querySelectorAll('[data-close-form]').forEach((button) => {
-      button.addEventListener('click', () => formDialog.close());
+      button.addEventListener('click', () => ui.closeDialog(formDialog));
     });
     container.querySelectorAll('[data-close-history]').forEach((button) => {
-      button.addEventListener('click', () => historyDialog.close());
+      button.addEventListener('click', () => ui.closeDialog(historyDialog));
     });
     container.querySelector('#ingredient-table-body').addEventListener('click', handleTableAction);
     container.querySelector('#ingredient-search').addEventListener('input', (event) => {
@@ -627,7 +570,7 @@
       submitButton.textContent = 'Saving…';
       try {
         await window.businessManager.saveIngredient(payload);
-        formDialog.close();
+        ui.closeDialog(formDialog);
         await reload();
       } catch (error) {
         setFormError(error.message);
@@ -642,3 +585,4 @@
 
   window.ingredientPage = Object.freeze({ mount });
 })();
+

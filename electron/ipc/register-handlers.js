@@ -21,6 +21,9 @@ function registerIpcHandlers({
   recipes,
   costing,
   orders,
+  inventory,
+  expenses,
+  reports,
   sync
 }) {
   function register(channel, handler) {
@@ -108,6 +111,28 @@ function registerIpcHandlers({
     'orders:set-fulfillment-status',
     (id, status) => orders.setFulfillmentStatus(id, status)
   );
+
+  register('expenses:categories', (includeArchived) =>
+    expenses.listCategories(includeArchived)
+  );
+  register('expenses:save-category', (input) => expenses.saveCategory(input));
+  register(
+    'expenses:set-category-archived',
+    (id, archived) => expenses.setCategoryArchived(id, archived)
+  );
+  register('expenses:list', (filters) => expenses.list(filters));
+  register('expenses:get', (id) => expenses.getById(id));
+  register('expenses:save', (input) => expenses.save(input));
+  register('expenses:set-archived', (id, archived) =>
+    expenses.setArchived(id, archived)
+  );
+  register('expenses:summary', () => expenses.summary());
+
+  register('reports:overview', (input) => reports.overview(input));
+  register('reports:sales', (input) => reports.salesReport(input));
+  register('reports:expense', (input) => reports.expenseReport(input));
+  register('reports:profitability', (input) => reports.profitabilityReport(input));
+  register('reports:inventory', (input) => reports.inventoryReport(input));
 
   register('sync:status', () => sync.status());
   register('sync:configure', (input) => sync.configure(input));

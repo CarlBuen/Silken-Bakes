@@ -63,6 +63,24 @@ contextBridge.exposeInMainWorld(
     setOrderPayment: (id, input) => ipcRenderer.invoke('orders:set-payment', id, input),
     setOrderFulfillmentStatus: (id, status) =>
       ipcRenderer.invoke('orders:set-fulfillment-status', id, status),
+    listExpenseCategories: (includeArchived = false) =>
+      ipcRenderer.invoke('expenses:categories', includeArchived),
+    saveExpenseCategory: (input) =>
+      ipcRenderer.invoke('expenses:save-category', input),
+    setExpenseCategoryArchived: (id, archived) =>
+      ipcRenderer.invoke('expenses:set-category-archived', id, archived),
+    listExpenses: (filters) => ipcRenderer.invoke('expenses:list', filters),
+    getExpense: (id) => ipcRenderer.invoke('expenses:get', id),
+    saveExpense: (input) => ipcRenderer.invoke('expenses:save', input),
+    setExpenseArchived: (id, archived) =>
+      ipcRenderer.invoke('expenses:set-archived', id, archived),
+    getExpenseSummary: () => ipcRenderer.invoke('expenses:summary'),
+    getReportsOverview: (input) => ipcRenderer.invoke('reports:overview', input),
+    getSalesReport: (input) => ipcRenderer.invoke('reports:sales', input),
+    getExpenseReport: (input) => ipcRenderer.invoke('reports:expense', input),
+    getProfitabilityReport: (input) =>
+      ipcRenderer.invoke('reports:profitability', input),
+    getInventoryReport: (input) => ipcRenderer.invoke('reports:inventory', input),
     getSyncStatus: () => ipcRenderer.invoke('sync:status'),
     configureSync: (input) => ipcRenderer.invoke('sync:configure', input),
     signInToSync: (input) => ipcRenderer.invoke('sync:sign-in', input),
