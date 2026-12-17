@@ -549,7 +549,7 @@
         return;
       }
       const yieldQty = String(form.elements.yieldQuantity.value || '').trim();
-      if (!/^d+(.d{1,6})?$/.test(yieldQty) || Number(yieldQty) <= 0) {
+      if (!/^\\d+(\\.\\d{1,6})?$/.test(yieldQty) || Number(yieldQty) <= 0) {
         showError('Expected batch yield must be a positive number.');
         return;
       }
