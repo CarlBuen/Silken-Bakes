@@ -24,10 +24,17 @@ function initDB() {
         min_stock_qty REAL DEFAULT 0, supplier TEXT DEFAULT '',
         created_at TEXT DEFAULT (datetime('now'))
       );
+      CREATE TABLE IF NOT EXISTS product_versions (
+        id TEXT PRIMARY KEY, product_id TEXT NOT NULL, name TEXT NOT NULL,
+        price_php REAL DEFAULT 0, active INTEGER DEFAULT 1,
+        FOREIGN KEY (product_id) REFERENCES products(id)
+      );
       CREATE TABLE IF NOT EXISTS recipe_items (
-        id TEXT PRIMARY KEY, product_id TEXT NOT NULL, ingredient_id TEXT NOT NULL,
-        qty_needed REAL DEFAULT 0,
+        id TEXT PRIMARY KEY, product_id TEXT NOT NULL, version_id TEXT,
+        ingredient_id TEXT NOT NULL, qty_needed REAL DEFAULT 0,
+        batch_yield REAL DEFAULT 0, batch_yield_unit TEXT DEFAULT '',
         FOREIGN KEY (product_id) REFERENCES products(id),
+        FOREIGN KEY (version_id) REFERENCES product_versions(id),
         FOREIGN KEY (ingredient_id) REFERENCES ingredients(id)
       );
       CREATE TABLE IF NOT EXISTS product_addons (
@@ -124,17 +131,38 @@ for (const ing of sampleIngredients) {
   );
 }
 
+// Seed sample product versions
+const sampleVersions = [
+  ['ver_1', 'prod_1', '8-inch', 450, 1],
+  ['ver_2', 'prod_1', '10-inch', 650, 1],
+  ['ver_3', 'prod_3', '6 pcs', 60, 1],
+  ['ver_4', 'prod_3', '12 pcs', 110, 1],
+];
+for (const v of sampleVersions) {
+  db.run(
+    "INSERT OR IGNORE INTO product_versions(id, product_id, name, price_php, active) VALUES (?,?,?,?,?)",
+    v
+  );
+}
+
 // Seed sample recipes
 const sampleRecipes = [
-  ['ri_1', 'prod_1', 'ing_1', 0.5], ['ri_2', 'prod_1', 'ing_2', 0.3],
-  ['ri_3', 'prod_1', 'ing_3', 0.2], ['ri_4', 'prod_1', 'ing_4', 4],
-  ['ri_5', 'prod_1', 'ing_5', 0.1],
-  ['ri_6', 'prod_3', 'ing_1', 0.4], ['ri_7', 'prod_3', 'ing_2', 0.1],
-  ['ri_8', 'prod_3', 'ing_3', 0.1], ['ri_9', 'prod_3', 'ing_4', 2],
-  ['ri_10', 'prod_3', 'ing_6', 0.05]
+  ['ri_1', 'prod_1', 'ver_1', 'ing_1', 0.5, 1, 'whole cake'],
+  ['ri_2', 'prod_1', 'ver_1', 'ing_2', 0.3, 1, 'whole cake'],
+  ['ri_3', 'prod_1', 'ver_1', 'ing_3', 0.2, 1, 'whole cake'],
+  ['ri_4', 'prod_1', 'ver_1', 'ing_4', 4, 1, 'whole cake'],
+  ['ri_5', 'prod_1', 'ver_1', 'ing_5', 0.1, 1, 'whole cake'],
+  ['ri_6', 'prod_3', 'ver_3', 'ing_1', 0.4, 6, 'pieces'],
+  ['ri_7', 'prod_3', 'ver_3', 'ing_2', 0.1, 6, 'pieces'],
+  ['ri_8', 'prod_3', 'ver_3', 'ing_3', 0.1, 6, 'pieces'],
+  ['ri_9', 'prod_3', 'ver_3', 'ing_4', 2, 6, 'pieces'],
+  ['ri_10', 'prod_3', 'ver_3', 'ing_6', 0.05, 6, 'pieces']
 ];
 for (const r of sampleRecipes) {
-  db.run("INSERT OR IGNORE INTO recipe_items(id, product_id, ingredient_id, qty_needed) VALUES (?,?,?,?)", r);
+  db.run(
+    "INSERT OR IGNORE INTO recipe_items(id, product_id, version_id, ingredient_id, qty_needed, batch_yield, batch_yield_unit) VALUES (?,?,?,?,?,?,?)",
+    r
+  );
 }
 
 // Seed sample expenses
