@@ -205,7 +205,7 @@ test('edits, archives, restores, and persists recipe ingredient rows', (t) => {
   workspace.recipes.setArchived(created.id, false);
   workspace.reopen();
 
-  assert.equal(workspace.database.prepare('SELECT MAX(version) AS version FROM schema_migrations').get().version, 7);
+  assert.equal(workspace.database.prepare('SELECT MAX(version) AS version FROM schema_migrations').get().version, 10);
   const persisted = workspace.recipes.getRecipeById(created.id);
   assert.equal(persisted.ingredients[0].ingredientId, eggs.id);
   assert.equal(persisted.ingredients[0].quantityMicros, 2_000_000);

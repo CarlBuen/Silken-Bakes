@@ -1,588 +1,161 @@
-﻿(() => {
-  'use strict';
+// Silken Bakes - Ingredients Module
+import { query, run, generateId } from './db.js';
 
-  const ui = window.silkenUI;
-  const currencyFormatter = new Intl.NumberFormat('en-PH', {
-    style: 'currency',
-    currency: 'PHP',
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2
-  });
-  const unitCostFormatter = new Intl.NumberFormat('en-PH', {
-    style: 'currency',
-    currency: 'PHP',
-    minimumFractionDigits: 4,
-    maximumFractionDigits: 4
-  });
-  const quantityFormatter = new Intl.NumberFormat('en-PH', { maximumFractionDigits: 6 });
-  const unitLabels = Object.freeze({ g: 'g', kg: 'kg', ml: 'ml', L: 'L', piece: 'piece', dozen: 'dozen' });
-  const baseUnitLabels = Object.freeze({
-    g: 'g',
-    kg: 'g',
-    ml: 'ml',
-    L: 'ml',
-    piece: 'piece',
-    dozen: 'piece'
-  });
-
-  function formatScaledInteger(value, scale, decimalPlaces) {
-    return ui.formatScaledInteger(value, scale, decimalPlaces);
-  }
-
-  function mount(container) {
+const ingredientsModule = {
+  async render(container) {
     container.innerHTML = `
-      <section class="page-heading ingredients-heading">
-        <div>
-          <p class="eyebrow">INGREDIENT DATABASE</p>
-          <h1>Ingredients</h1>
-          <p class="page-description">Manage your ingredient records and keep purchase costs up to date.</p>
+      <div class="section">
+        <div class="section-header">
+          <h2>Ingredients</h2>
+          <button class="btn btn-primary" onclick="ingredientsModule.openIngredientModal()">+ Add Ingredient</button>
         </div>
-        <button class="button button-primary" type="button" data-action="add">
-          <svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg>
-          <span>Add ingredient</span>
-        </button>
-      </section>
-
-      <section class="ingredient-summary" aria-label="Ingredient summary">
-        <article class="summary-card">
-          <span class="summary-label">ACTIVE INGREDIENTS</span>
-          <strong id="active-count" class="summary-value">—</strong>
-          <span class="summary-caption">Available in your ingredient list</span>
-        </article>
-        <article class="summary-card">
-          <span class="summary-label">ARCHIVED INGREDIENTS</span>
-          <strong id="archived-count" class="summary-value">—</strong>
-          <span class="summary-caption">Kept for historical reference</span>
-        </article>
-        <article class="summary-card">
-          <span class="summary-label">CATEGORIES</span>
-          <strong id="category-count" class="summary-value">—</strong>
-          <span class="summary-caption">Distinct ingredient categories</span>
-        </article>
-      </section>
-
-      <section class="ingredient-list-panel" aria-label="Ingredient records">
-        <div class="ingredient-list-toolbar">
-          <label class="search-control">
-            <svg class="icon" aria-hidden="true"><use href="#icon-search"></use></svg>
-            <span class="visually-hidden">Search ingredients</span>
-            <input id="ingredient-search" type="search" placeholder="Search name, category, or supplier" />
-          </label>
-          <label class="filter-control">
-            <span>Category</span>
-            <select id="ingredient-category-filter">
-              <option value="">All categories</option>
-            </select>
-          </label>
-          <label class="filter-control">
-            <span>Status</span>
-            <select id="ingredient-status-filter">
-              <option value="active">Active</option>
-              <option value="archived">Archived</option>
-              <option value="all">All statuses</option>
-            </select>
-          </label>
+        <div style="margin-bottom: 16px;">
+          <input type="text" id="ingSearch" placeholder="Search ingredients…" oninput="ingredientsModule.renderIngredients()" style="padding: 8px 12px; border: 1px solid var(--color-line); border-radius: var(--radius-sm); width: 260px;">
         </div>
-        <p id="ingredient-message" class="ingredient-message" role="alert" hidden></p>
-        <div class="ingredient-table-scroll">
-          <table class="ingredient-table">
+        <div class="table-wrap">
+          <table class="data-table">
             <thead>
               <tr>
-                <th scope="col" data-sort-heading="name"><button type="button" data-sort="name">Ingredient name</button></th>
-                <th scope="col" data-sort-heading="category"><button type="button" data-sort="category">Category</button></th>
-                <th scope="col" data-sort-heading="purchaseSize"><button type="button" data-sort="purchaseSize">Purchase size</button></th>
-                <th scope="col" data-sort-heading="purchasePrice"><button type="button" data-sort="purchasePrice">Purchase price</button></th>
-                <th scope="col" data-sort-heading="unitCost"><button type="button" data-sort="unitCost">Unit cost</button></th>
-                <th scope="col" data-sort-heading="supplier"><button type="button" data-sort="supplier">Supplier</button></th>
-                <th scope="col" data-sort-heading="status"><button type="button" data-sort="status">Status</button></th>
-                <th scope="col" class="actions-heading">Actions</th>
+                <th>Name</th><th>Unit</th><th>Cost/Unit (₱)</th><th>Stock</th><th>Min Stock</th><th>Status</th><th>Actions</th>
               </tr>
             </thead>
-            <tbody id="ingredient-table-body"></tbody>
+            <tbody id="ingredientsTbody"></tbody>
           </table>
         </div>
-        <div id="ingredient-empty-state" class="ingredient-empty-state" hidden></div>
-      </section>
-
-      <dialog id="ingredient-form-dialog" class="ingredient-dialog" aria-labelledby="ingredient-form-title">
-        <form id="ingredient-form" class="ingredient-form">
-          <div class="dialog-heading">
-            <div>
-              <p class="eyebrow">INGREDIENT DETAILS</p>
-              <h2 id="ingredient-form-title">Add ingredient</h2>
-            </div>
-            <button class="icon-button" type="button" data-close-form aria-label="Close dialog">
-              <svg class="icon" aria-hidden="true"><use href="#icon-close"></use></svg>
-            </button>
-          </div>
-          <input name="id" type="hidden" />
-          <div class="form-grid">
-            <label class="form-field">
-              <span>Ingredient name <b>Required</b></span>
-              <input name="name" type="text" maxlength="120" autocomplete="off" required />
-            </label>
-            <label class="form-field">
-              <span>Category <b>Required</b></span>
-              <input name="category" type="text" maxlength="60" list="ingredient-categories-list" autocomplete="off" required />
-              <datalist id="ingredient-categories-list"></datalist>
-            </label>
-            <label class="form-field">
-              <span>Purchase quantity <b>Required</b></span>
-              <input name="purchaseQuantity" type="number" min="0.000001" step="any" inputmode="decimal" required />
-            </label>
-            <label class="form-field">
-              <span>Purchase unit <b>Required</b></span>
-              <select name="purchaseUnit" required>
-                <option value="">Select a unit</option>
-                <optgroup label="Weight">
-                  <option value="g">g (grams)</option>
-                  <option value="kg">kg (kilograms)</option>
-                </optgroup>
-                <optgroup label="Volume">
-                  <option value="ml">ml (milliliters)</option>
-                  <option value="L">L (liters)</option>
-                </optgroup>
-                <optgroup label="Count">
-                  <option value="piece">piece</option>
-                  <option value="dozen">dozen</option>
-                </optgroup>
-              </select>
-            </label>
-            <label class="form-field">
-              <span>Purchase price <b>Required</b></span>
-              <div class="currency-input">
-                <span aria-hidden="true">₱</span>
-                <input name="purchasePrice" type="number" min="0" step="0.01" inputmode="decimal" required />
-              </div>
-            </label>
-            <div class="unit-cost-preview" aria-live="polite">
-              <span class="summary-label">CALCULATED COST PER BASE UNIT</span>
-              <strong id="ingredient-unit-cost">—</strong>
-              <span id="ingredient-unit-cost-unit">Enter purchase details to calculate.</span>
-            </div>
-            <label class="form-field">
-              <span>Supplier <em>Optional</em></span>
-              <input name="supplier" type="text" maxlength="120" autocomplete="off" />
-            </label>
-            <label class="form-field form-field-notes">
-              <span>Notes <em>Optional</em></span>
-              <textarea name="notes" rows="3" maxlength="2000"></textarea>
-            </label>
-          </div>
-          <p id="ingredient-record-dates" class="form-meta" hidden></p>
-          <p id="ingredient-form-error" class="form-error" role="alert" hidden></p>
-          <div class="dialog-actions">
-            <button class="button button-secondary" type="button" data-close-form>Cancel</button>
-            <button class="button button-primary" type="submit">Save ingredient</button>
-          </div>
-        </form>
-      </dialog>
-
-      <dialog id="ingredient-history-dialog" class="ingredient-dialog history-dialog" aria-labelledby="ingredient-history-title">
-        <div class="dialog-heading">
-          <div>
-            <p class="eyebrow">PURCHASE RECORD</p>
-            <h2 id="ingredient-history-title">Price history</h2>
-          </div>
-          <button class="icon-button" type="button" data-close-history aria-label="Close dialog">
-            <svg class="icon" aria-hidden="true"><use href="#icon-close"></use></svg>
-          </button>
-        </div>
-        <div id="ingredient-history-current"></div>
-        <div id="ingredient-history-list"></div>
-        <div class="dialog-actions">
-          <button class="button button-secondary" type="button" data-close-history>Close</button>
-        </div>
-      </dialog>
+      </div>
     `;
-    const formDialog = container.querySelector('#ingredient-form-dialog');
-    const historyDialog = container.querySelector('#ingredient-history-dialog');
-    const form = container.querySelector('#ingredient-form');
-    const formMeta = container.querySelector('#ingredient-record-dates');
-    const formError = container.querySelector('#ingredient-form-error');
-    const message = container.querySelector('#ingredient-message');
-    const tableBody = container.querySelector('#ingredient-table-body');
-    const emptyState = container.querySelector('#ingredient-empty-state');
-    const filters = {
-      search: '',
-      category: '',
-      status: 'active',
-      sortBy: 'name',
-      sortDirection: 'asc'
-    };
-    let ingredients = [];
-    let searchTimer = null;
-    let previewRequest = 0;
-    let reloadRequest = 0;
+    this.renderIngredients();
+  },
 
-    function showMessage(text) {
-      ui.showMessage(message, text);
-    }
+  renderIngredients() {
+    const search = document.getElementById('ingSearch')?.value?.toLowerCase() || '';
+    let ingredients = query("SELECT * FROM ingredients ORDER BY name ASC");
+    ingredients = ingredients.filter(i => i.name.toLowerCase().includes(search));
+    const tbody = document.getElementById('ingredientsTbody');
+    if (!tbody) return;
+    tbody.innerHTML = ingredients.map(i => {
+      const lowStock = i.stock_qty <= i.min_stock_qty;
+      return `
+        <tr>
+          <td><strong>${i.name}</strong></td>
+          <td>${i.unit}</td>
+          <td>₱${Number(i.cost_per_unit_php).toLocaleString('en-PH', {minimumFractionDigits: 2})}</td>
+          <td>${i.stock_qty} ${i.unit}</td>
+          <td>${i.min_stock_qty} ${i.unit}</td>
+          <td><span class="badge ${lowStock ? 'badge-error' : 'badge-success'}">${lowStock ? 'LOW STOCK' : 'OK'}</span></td>
+          <td>
+            <button class="btn btn-outline small" onclick="ingredientsModule.editIngredient('${i.id}')" style="padding: 4px 8px;">Edit</button>
+            <button class="btn btn-outline small" onclick="ingredientsModule.deleteIngredient('${i.id}')" style="padding: 4px 8px;">Delete</button>
+          </td>
+        </tr>
+      `;
+    }).join('');
+  },
 
-    function updateSummary(summary) {
-      container.querySelector('#active-count').textContent = String(summary.activeCount);
-      container.querySelector('#archived-count').textContent = String(summary.archivedCount);
-      container.querySelector('#category-count').textContent = String(summary.categoryCount);
-    }
-
-    function updateCategories(categories) {
-      const filter = container.querySelector('#ingredient-category-filter');
-      const currentValue = filters.category;
-      filter.replaceChildren(new Option('All categories', ''));
-      categories.forEach((category) => filter.add(new Option(category, category)));
-      filter.value = currentValue;
-
-      const datalist = container.querySelector('#ingredient-categories-list');
-      datalist.replaceChildren(...categories.map((category) => new Option(category, category)));
-    }
-
-    function updateSortIndicators() {
-      container.querySelectorAll('[data-sort-heading]').forEach((heading) => {
-        const isCurrent = heading.dataset.sortHeading === filters.sortBy;
-        heading.setAttribute('aria-sort', isCurrent
-          ? (filters.sortDirection === 'asc' ? 'ascending' : 'descending')
-          : 'none');
-      });
-
-      container.querySelectorAll('button[data-sort]').forEach((button) => {
-        const isCurrent = button.dataset.sort === filters.sortBy;
-        button.textContent = `${button.textContent.replace(/[↑↓]$/, '').trim()}${isCurrent ? (filters.sortDirection === 'asc' ? ' ↑' : ' ↓') : ''}`;
-      });
-    }
-
-    function renderIngredients() {
-      tableBody.replaceChildren();
-      emptyState.hidden = ingredients.length > 0;
-
-      if (ingredients.length === 0) {
-        const hasFilter = Boolean(filters.search || filters.category) || filters.status !== 'active';
-        emptyState.textContent = hasFilter
-          ? 'No ingredients match these filters.'
-          : 'No active ingredients yet. Add an ingredient to get started.';
-      }
-
-      ingredients.forEach((ingredient) => {
-        const row = document.createElement('tr');
-        const name = ui.createElement('td', 'ingredient-name-cell', ingredient.name);
-        const category = ui.createElement('td', '', ingredient.category);
-        const purchaseSize = ui.createElement(
-          'td',
-          'numeric-cell',
-          `${quantityFormatter.format(ingredient.purchaseQuantityMicros / 1_000_000)} ${unitLabels[ingredient.purchaseUnit]}`
-        );
-        const purchasePrice = ui.createElement(
-          'td',
-          'numeric-cell',
-          currencyFormatter.format(ingredient.purchasePriceCents / 100)
-        );
-        const unitCost = ui.createElement(
-          'td',
-          'numeric-cell unit-cost-cell',
-          `${unitCostFormatter.format(ingredient.unitCostScaled / 10_000)} / ${baseUnitLabels[ingredient.purchaseUnit]}`
-        );
-        const supplier = ui.createElement('td', 'supplier-cell', ingredient.supplier || '—');
-        const statusCell = document.createElement('td');
-        statusCell.append(ui.createStatusPill(ingredient.status));
-
-        const actions = ui.createElement('td', 'table-actions');
-        actions.append(
-          ui.createActionButton('history', 'View price history', 'history', ingredient.id),
-          ui.createActionButton('edit', 'Edit', 'edit', ingredient.id),
-          ui.createActionButton(
-            ingredient.status === 'active' ? 'archive' : 'restore',
-            ingredient.status === 'active' ? 'Archive' : 'Restore',
-            ingredient.status === 'active' ? 'archive' : 'restore',
-            ingredient.id
-          )
-        );
-
-        row.append(name, category, purchaseSize, purchasePrice, unitCost, supplier, statusCell, actions);
-        tableBody.append(row);
-      });
-    }
-
-    async function reload() {
-      const requestNumber = ++reloadRequest;
-      showMessage('');
-      tableBody.replaceChildren();
-      emptyState.hidden = true;
-
-      try {
-        const [items, summary, categories] = await Promise.all([
-          window.businessManager.listIngredients(filters),
-          window.businessManager.getIngredientSummary(),
-          window.businessManager.getIngredientCategories()
-        ]);
-        if (!container.isConnected || requestNumber !== reloadRequest) {
-          return;
-        }
-        ingredients = items;
-        updateSummary(summary);
-        updateCategories(categories);
-        updateSortIndicators();
-        renderIngredients();
-      } catch (error) {
-        if (container.isConnected && requestNumber === reloadRequest) {
-          showMessage(`Unable to load ingredients: ${error.message}`);
-        }
-      }
-    }
-
-    function setFormError(text) {
-      ui.setFormError(formError, text);
-    }
-
-    async function updateCostPreview() {
-      const requestNumber = ++previewRequest;
-      const quantity = form.elements.purchaseQuantity.value;
-      const unit = form.elements.purchaseUnit.value;
-      const price = form.elements.purchasePrice.value;
-      const value = container.querySelector('#ingredient-unit-cost');
-      const unitLabel = container.querySelector('#ingredient-unit-cost-unit');
-
-      if (!quantity || !unit || price === '') {
-        value.textContent = '—';
-        unitLabel.textContent = 'Enter purchase details to calculate.';
-        return;
-      }
-
-      try {
-        const result = await window.businessManager.calculateIngredientCost({
-          purchaseQuantity: quantity,
-          purchaseUnit: unit,
-          purchasePrice: price
-        });
-        if (requestNumber !== previewRequest || !container.isConnected) {
-          return;
-        }
-        value.textContent = result
-          ? unitCostFormatter.format(result.unitCostScaled / 10_000)
-          : '—';
-        unitLabel.textContent = result
-          ? `per ${result.baseUnit}`
-          : 'Enter valid purchase details to calculate.';
-      } catch (error) {
-        if (requestNumber !== previewRequest) {
-          return;
-        }
-        value.textContent = '—';
-        unitLabel.textContent = error.message;
-      }
-    }
-
-    function openForm(ingredient) {
-      form.reset();
-      setFormError('');
-      container.querySelector('#ingredient-form-title').textContent = ingredient
-        ? 'Edit ingredient'
-        : 'Add ingredient';
-      form.elements.id.value = ingredient ? String(ingredient.id) : '';
-
-      if (ingredient) {
-        formMeta.textContent = `Added ${ui.formatDate(ingredient.createdAt)} · Last updated ${ui.formatDate(ingredient.updatedAt)}`;
-        formMeta.hidden = false;
-        form.elements.name.value = ingredient.name;
-        form.elements.category.value = ingredient.category;
-        form.elements.purchaseQuantity.value = formatScaledInteger(
-          ingredient.purchaseQuantityMicros,
-          1_000_000,
-          6
-        );
-        form.elements.purchaseUnit.value = ingredient.purchaseUnit;
-        form.elements.purchasePrice.value = formatScaledInteger(
-          ingredient.purchasePriceCents,
-          100,
-          2
-        );
-        form.elements.supplier.value = ingredient.supplier;
-        form.elements.notes.value = ingredient.notes;
-      } else {
-        formMeta.textContent = '';
-        formMeta.hidden = true;
-      }
-
-      ui.openDialog(formDialog);
-      form.elements.name.focus();
-      updateCostPreview();
-    }
-
-    async function showHistory(id) {
-      showMessage('');
-      try {
-        const result = await window.businessManager.getIngredientPriceHistory(id);
-        container.querySelector('#ingredient-history-title').textContent = result.current.name;
-        const current = container.querySelector('#ingredient-history-current');
-        current.replaceChildren();
-
-        const currentCard = ui.createElement('section', 'history-current-card');
-        currentCard.append(
-          ui.createElement('span', 'summary-label', 'CURRENT PURCHASE'),
-          ui.createElement(
-            'strong',
-            'history-current-size',
-            `${quantityFormatter.format(result.current.purchaseQuantityMicros / 1_000_000)} ${unitLabels[result.current.purchaseUnit]}`
-          ),
-          ui.createElement(
-            'span',
-            '',
-            `${currencyFormatter.format(result.current.purchasePriceCents / 100)} · ${unitCostFormatter.format(result.current.unitCostScaled / 10_000)} / ${baseUnitLabels[result.current.purchaseUnit]}`
-          ),
-          ui.createElement('span', 'history-date', `Recorded ${ui.formatDate(result.current.purchaseUpdatedAt)}`)
-        );
-        current.append(currentCard);
-
-        const historyList = container.querySelector('#ingredient-history-list');
-        historyList.replaceChildren();
-        if (result.history.length === 0) {
-          historyList.append(ui.createElement(
-            'p',
-            'history-empty-state',
-            'No previous purchase changes have been recorded.'
-          ));
-        } else {
-          const title = ui.createElement('h3', 'history-section-title', 'Previous purchase details');
-          const table = ui.createElement('table', 'history-table');
-          const head = document.createElement('thead');
-          const headerRow = document.createElement('tr');
-          ['Package size', 'Purchase price', 'Unit cost', 'Replaced on'].forEach((label) => {
-            headerRow.append(ui.createElement('th', '', label));
-          });
-          head.append(headerRow);
-          const body = document.createElement('tbody');
-          result.history.forEach((record) => {
-            const row = document.createElement('tr');
-            row.append(
-              ui.createElement(
-                'td',
-                '',
-                `${quantityFormatter.format(record.purchaseQuantityMicros / 1_000_000)} ${unitLabels[record.purchaseUnit]}`
-              ),
-              ui.createElement('td', '', currencyFormatter.format(record.purchasePriceCents / 100)),
-              ui.createElement(
-                'td',
-                '',
-                `${unitCostFormatter.format(record.unitCostScaled / 10_000)} / ${baseUnitLabels[record.purchaseUnit]}`
-              ),
-              ui.createElement('td', '', ui.formatDate(record.changedAt))
-            );
-            body.append(row);
-          });
-          table.append(head, body);
-          historyList.append(title, table);
-        }
-
-        ui.openDialog(historyDialog);
-      } catch (error) {
-        showMessage(`Unable to load purchase history: ${error.message}`);
-      }
-    }
-
-    async function handleTableAction(event) {
-      const button = event.target.closest('button[data-action]');
-      if (!button) {
-        return;
-      }
-
-      const id = Number(button.dataset.id);
-      const ingredient = ingredients.find((item) => item.id === id);
-      if (!ingredient) {
-        showMessage('That ingredient is no longer in the current list. Refresh and try again.');
-        return;
-      }
-
-      if (button.dataset.action === 'edit') {
-        openForm(ingredient);
-        return;
-      }
-      if (button.dataset.action === 'history') {
-        await showHistory(id);
-        return;
-      }
-
-      const shouldArchive = button.dataset.action === 'archive';
-      if (shouldArchive && !window.confirm(`Archive "${ingredient.name}"? It can be restored later.`)) {
-        return;
-      }
-
-      try {
-        await window.businessManager.setIngredientArchived(id, shouldArchive);
-        await reload();
-      } catch (error) {
-        showMessage(`Unable to ${shouldArchive ? 'archive' : 'restore'} ingredient: ${error.message}`);
-      }
-    }
-
-    container.querySelector('[data-action="add"]').addEventListener('click', () => openForm(null));
-    container.querySelectorAll('[data-close-form]').forEach((button) => {
-      button.addEventListener('click', () => ui.closeDialog(formDialog));
-    });
-    container.querySelectorAll('[data-close-history]').forEach((button) => {
-      button.addEventListener('click', () => ui.closeDialog(historyDialog));
-    });
-    container.querySelector('#ingredient-table-body').addEventListener('click', handleTableAction);
-    container.querySelector('#ingredient-search').addEventListener('input', (event) => {
-      filters.search = event.target.value;
-      clearTimeout(searchTimer);
-      searchTimer = setTimeout(reload, 180);
-    });
-    container.querySelector('#ingredient-category-filter').addEventListener('change', (event) => {
-      filters.category = event.target.value;
-      reload();
-    });
-    container.querySelector('#ingredient-status-filter').addEventListener('change', (event) => {
-      filters.status = event.target.value;
-      reload();
-    });
-    container.querySelectorAll('button[data-sort]').forEach((button) => {
-      button.addEventListener('click', () => {
-        filters.sortDirection = filters.sortBy === button.dataset.sort && filters.sortDirection === 'asc'
-          ? 'desc'
-          : 'asc';
-        filters.sortBy = button.dataset.sort;
-        reload();
-      });
-    });
-    form.querySelectorAll('[name="purchaseQuantity"], [name="purchaseUnit"], [name="purchasePrice"]')
-      .forEach((input) => input.addEventListener('input', updateCostPreview));
-
-    form.addEventListener('submit', async (event) => {
-      event.preventDefault();
-      setFormError('');
-      if (!form.reportValidity()) {
-        return;
-      }
-
-      const payload = {
-        name: form.elements.name.value,
-        category: form.elements.category.value,
-        purchaseQuantity: form.elements.purchaseQuantity.value,
-        purchaseUnit: form.elements.purchaseUnit.value,
-        purchasePrice: form.elements.purchasePrice.value,
-        supplier: form.elements.supplier.value,
-        notes: form.elements.notes.value
-      };
-      if (form.elements.id.value) {
-        payload.id = Number(form.elements.id.value);
-      }
-
-      const submitButton = form.querySelector('button[type="submit"]');
-      submitButton.disabled = true;
-      submitButton.textContent = 'Saving…';
-      try {
-        await window.businessManager.saveIngredient(payload);
-        ui.closeDialog(formDialog);
-        await reload();
-      } catch (error) {
-        setFormError(error.message);
-      } finally {
-        submitButton.disabled = false;
-        submitButton.textContent = 'Save ingredient';
-      }
-    });
-
-    reload();
+  openIngredientModal(id = null) {
+    const ingredient = id ? query("SELECT * FROM ingredients WHERE id = ?", [id])[0] : null;
+    document.getElementById('ingModalId').value = id || '';
+    document.getElementById('ingName').value = ingredient?.name || '';
+    document.getElementById('ingUnit').value = ingredient?.unit || 'pcs';
+    document.getElementById('ingCost').value = ingredient?.cost_per_unit_php || '';
+    document.getElementById('ingStock').value = ingredient?.stock_qty || '';
+    document.getElementById('ingMinStock').value = ingredient?.min_stock_qty || '';
+    document.getElementById('ingSupplier').value = ingredient?.supplier || '';
+    document.getElementById('ingModalTitle').textContent = id ? 'Edit Ingredient' : 'Add Ingredient';
+    let modal = document.getElementById('ingredientModal');
+    if (!modal) { this.createIngredientModal(); modal = document.getElementById('ingredientModal'); }
+    modal.setAttribute('aria-hidden', 'false');
+    modal.style.display = 'flex';
   }
+};
 
-  window.ingredientPage = Object.freeze({ mount });
-})();
+  createIngredientModal() {
+    const modal = document.createElement('div');
+    modal.id = 'ingredientModal';
+    modal.className = 'modal backdrop';
+    modal.setAttribute('aria-hidden', 'true');
+    modal.innerHTML = `
+      <div class="modal-overlay" onclick="ingredientsModule.closeIngredientModal()"></div>
+      <div class="modal-box" style="max-width: 520px;" onclick="event.stopPropagation();">
+        <div class="modal-header">
+          <h3 id="ingModalTitle">Add Ingredient</h3>
+          <button class="btn-close" onclick="ingredientsModule.closeIngredientModal()">&times;</button>
+        </div>
+        <div class="modal-content-area">
+          <form id="ingredientForm" onsubmit="ingredientsModule.saveIngredient(event)">
+            <input type="hidden" id="ingModalId">
+            <div class="form-group">
+              <label>Ingredient Name</label>
+              <input type="text" id="ingName" required placeholder="e.g. Flour">
+            </div>
+            <div class="form-group">
+              <label>Unit</label>
+              <select id="ingUnit"><option>kg</option><option>g</option><option>pcs</option><option>ml</option><option>l</option></select>
+            </div>
+            <div class="form-group">
+              <label>Cost per Unit (₱)</label>
+              <input type="number" id="ingCost" step="0.01" min="0" required placeholder="0.00">
+            </div>
+            <div class="form-group">
+              <label>Current Stock</label>
+              <input type="number" id="ingStock" step="0.01" min="0" required placeholder="0">
+            </div>
+            <div class="form-group">
+              <label>Minimum Stock Alert</label>
+              <input type="number" id="ingMinStock" step="0.01" min="0" required placeholder="0">
+            </div>
+            <div class="form-group">
+              <label>Supplier</label>
+              <input type="text" id="ingSupplier" placeholder="e.g. Local Supplier">
+            </div>
+            <div class="form-actions">
+              <button type="button" class="btn btn-outline" onclick="ingredientsModule.closeIngredientModal()">Cancel</button>
+              <button type="submit" class="btn btn-primary">Save Ingredient</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+  },
 
+  closeIngredientModal() {
+    const modal = document.getElementById('ingredientModal');
+    if (modal) {
+      modal.setAttribute('aria-hidden', 'true');
+      modal.style.display = 'none';
+    }
+  },
+
+  async saveIngredient(event) {
+    event.preventDefault();
+    const id = document.getElementById('ingModalId').value || generateId();
+    const name = document.getElementById('ingName').value.trim();
+    const unit = document.getElementById('ingUnit').value;
+    const cost = parseFloat(document.getElementById('ingCost').value) || 0;
+    const stock = parseFloat(document.getElementById('ingStock').value) || 0;
+    const minStock = parseFloat(document.getElementById('ingMinStock').value) || 0;
+    const supplier = document.getElementById('ingSupplier').value.trim();
+    if (!name) { alert('Ingredient name is required'); return; }
+    const existing = query("SELECT id FROM ingredients WHERE id = ?", [id]);
+    if (existing.length) {
+      run("UPDATE ingredients SET name=?, unit=?, cost_per_unit_php=?, stock_qty=?, min_stock_qty=?, supplier=? WHERE id=?",
+        [name, unit, cost, stock, minStock, supplier, id]);
+    } else {
+      run("INSERT INTO ingredients(id, name, unit, cost_per_unit_php, stock_qty, min_stock_qty, supplier) VALUES (?,?,?,?,?,?,?)",
+        [id, name, unit, cost, stock, minStock, supplier]);
+    }
+    this.closeIngredientModal();
+    this.render();
+  },
+
+  editIngredient(id) { this.openIngredientModal(id); },
+
+  async deleteIngredient(id) {
+    if (!confirm('Delete this ingredient? This cannot be undone.')) return;
+    run("DELETE FROM ingredients WHERE id = ?", [id]);
+    this.render();
+  }
+};
+
+window.registerModule('ingredients', ingredientsModule);

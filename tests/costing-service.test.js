@@ -282,7 +282,7 @@ test('saves immutable costing and price snapshots and flags changed source price
   assert.equal(workspace.costing.getSnapshot(saved.id).totalProductionCostCents, 30_800);
   assert.equal(
     workspace.database.prepare('SELECT MAX(version) AS version FROM schema_migrations').get().version,
-    7
+    10
   );
 });
 

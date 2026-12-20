@@ -283,7 +283,7 @@ test('preserves product, image, versions, and ingredient data across database re
 
   assert.equal(
     workspace.database.prepare('SELECT MAX(version) AS version FROM schema_migrations').get().version,
-    7
+    10
   );
   assert.equal(workspace.products.details(created.id).versions[0].id, savedVersion.id);
   assert.equal(workspace.ingredients.list()[0].name, 'Cream Cheese');

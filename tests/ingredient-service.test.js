@@ -124,5 +124,5 @@ test('validates required data and keeps saved records after reopening the databa
   const persisted = workspace.service.list();
   assert.equal(persisted.length, 1);
   assert.equal(persisted[0].name, 'Cream Cheese');
-  assert.equal(workspace.database.prepare('SELECT MAX(version) AS version FROM schema_migrations').get().version, 7);
+  assert.equal(workspace.database.prepare('SELECT MAX(version) AS version FROM schema_migrations').get().version, 10);
 });
